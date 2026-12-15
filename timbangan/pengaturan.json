@@ -1,0 +1,20 @@
+{
+  "HOST": "192.168.43.180",
+  "PORT": 502,
+  "UNIT": 1,
+  "REG": 7,
+  "FN": 3,
+  "DIV": 100,
+  "SIGNED": false,
+  "UNIT_LABEL": "kg",
+  "POLL_MS": 500,
+  "WEB_PORT": 3000,
+  "START_DROP_KG": 3,
+  "RISE_KG": 2,
+  "MIN_PINDAH_KG": 10,
+  "SETTLE_MS": 30000,
+  "SETTLE_TOL_KG": 2,
+  "SMOOTH_READS": 3,
+  "CUTOFF": "07:00",
+  "DAY_BY": "selesai"
+}

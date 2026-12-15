@@ -1,0 +1,17 @@
+﻿No;Hari produksi;Shift;Waktu;Berat;Satuan
+1;2026-11-19;Shift 1;2026-11-19 13:46:48;328,44;kg
+2;2026-11-19;Shift 1;2026-11-19 14:22:46;328,44;kg
+3;2026-11-19;Shift 1;2026-11-19 14:50:02;313,2;kg
+4;2026-11-19;Shift 2;2026-11-19 15:20:04;321,74;kg
+5;2026-11-19;Shift 2;2026-11-19 15:50:11;321,16;kg
+6;2026-11-19;Shift 2;2026-11-19 16:18:19;322,9;kg
+7;2026-11-19;Shift 2;2026-11-19 16:48:54;327,62;kg
+TOTAL Shift 1;2026-11-19;Shift 1;;970,08;kg
+Shift 1 belum dibagi ke daytank;2026-11-19;Shift 1;;970,08;kg
+TOTAL Shift 2;2026-11-19;Shift 2;;1293,42;kg
+Shift 2 belum dibagi ke daytank;2026-11-19;Shift 2;;1293,42;kg
+TOTAL Shift 3;2026-11-19;Shift 3;;0;kg
+TOTAL;2026-11-19;;;2263,5;kg
+TOTAL Daytank 1;2026-11-19;;;0;kg
+TOTAL Daytank 2;2026-11-19;;;0;kg
+TOTAL belum dibagi ke daytank;2026-11-19;;;2263,5;kg

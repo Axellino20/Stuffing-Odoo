@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timbangan Minyak</title>
+<style>
+  :root {
+    --bg: #f3efe6; --panel: #fffdf8; --ink: #1f2a1c; --muted: #6b7360; --line: #d9d2c0;
+    --ok: #2f7d32; --bad: #b3261e; --oil: #c28a00;
+    --font: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14170f; --panel: #1d2117; --ink: #ecebdc; --muted: #9aa08a; --line: #323824; --oil: #e3b341; --bad: #ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
+  main { max-width: 900px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 14px; }
+  h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  h3 { font-size: .95rem; margin: 14px 0 0; }
+  .sub { color: var(--muted); font-size: .9rem; margin: 6px 0 12px; }
+
+  .display { background: var(--panel); border: 2px solid var(--oil); border-radius: 6px; padding: 22px 20px; }
+  .display.invalid { border-color: var(--bad); }
+  .reading { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  #value { font-size: clamp(3.5rem, 16vw, 7rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  #value.bad { color: var(--bad); text-decoration: line-through; text-decoration-thickness: 3px; }
+  #unit { font-size: 1.8rem; color: var(--muted); }
+  .status { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: .95rem; color: var(--muted); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); margin-right: 6px; }
+  .dot.on { background: var(--ok); }
+  #raw { font-family: Consolas, monospace; margin-top: 10px; font-size: .85rem; color: var(--muted); word-break: break-all; }
+  .sub.warn { color: var(--bad); font-weight: 600; }
+
+  section.panel { margin-top: 18px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  section.panel.now { border: 2px solid var(--ok); }
+  .eyebrow { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ok); font-weight: 600; }
+  .kpi { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+  .kpi div { flex: 1; min-width: 150px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+  .kpi span { display: block; font-size: .8rem; color: var(--muted); }
+  .kpi strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+  .kpi div.warn { border-color: var(--bad); }
+
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th { font-weight: 600; color: var(--muted); font-size: .85rem; }
+  th.num, td.num { text-align: right; }
+  td.empty { color: var(--muted); white-space: normal; }
+  .tg { display: inline-block; margin-left: 4px; padding: 1px 6px; font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; }
+
+  details { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; background: var(--bg); }
+  summary { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; padding: 12px; cursor: pointer; }
+  summary .d { font-weight: 600; flex: 1 1 220px; }
+  summary .c { color: var(--muted); }
+  details > .scroll { padding: 0 10px 10px; }
+  details > .shifts { padding: 0 10px; }
+  .pertank { display: flex; gap: 6px 18px; flex-wrap: wrap; padding: 0 12px 8px; color: var(--muted); font-size: .9rem; }
+
+  a.btn { font: inherit; padding: 12px 18px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; display: inline-block; }
+  a.btn:focus-visible, summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .links.dl { margin: 0 0 8px; }
+  details > .links.dl { padding: 0 10px; margin: 0 0 6px; }
+  #catmsg { min-height: 1.2em; }
+
+  /* pembagian daytank per shift */
+  .shifts { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 10px; margin: 12px 0; }
+  .shift { padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+  details .shift { background: var(--panel); }
+  .sh-head { display: flex; gap: 2px 10px; flex-wrap: wrap; align-items: baseline; margin-bottom: 8px; }
+  .sh-head .c { color: var(--muted); font-size: .85rem; }
+  .sh-total { margin-left: auto; font-weight: 700; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+  .fld { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0; }
+  .fld label { flex: 1 1 150px; display: flex; flex-direction: column; gap: 3px; font-size: .85rem; color: var(--muted); }
+  .fld select { font: inherit; font-size: 1.05rem; width: 100%; padding: 8px 10px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+  .fld input:disabled { opacity: .55; cursor: not-allowed; }
+  .tanks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 10px 0; }
+  .tk { padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+  .tk.full { border-color: var(--bad); border-width: 2px; }
+  .tk-v { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: 4px 0 8px; }
+  .tk-v small { font-size: .85rem; font-weight: 400; color: var(--muted); }
+  .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; margin-bottom: 6px; }
+  .bar i { display: block; height: 100%; background: var(--oil); }
+  .tk.full .bar i { background: var(--bad); }
+  .tg.pen { color: var(--bad); border-color: var(--bad); font-weight: 600; }
+  button.hapus { font: inherit; font-size: .85rem; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--bad); cursor: pointer; }
+  details.awal { margin: 10px 0; }
+  .stokform { padding: 0 12px 12px; }
+  .extra h3 { margin-top: 12px; }
+  details > .extra { padding: 0 10px 8px; }
+  .fld input { font: inherit; font-size: 1.1rem; width: 100%; padding: 8px 10px; text-align: right; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; font-variant-numeric: tabular-nums; }
+  .fld input:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  button.fill, button.save { font: inherit; padding: 9px 12px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; white-space: nowrap; }
+  button.save { margin-top: 4px; font-weight: 600; background: var(--ok); border-color: var(--ok); color: #fff; padding: 11px 18px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .sh-msg { margin: 6px 0 0; min-height: 1.3em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Timbangan minyak hasil produksi</h1>
+
+  <section class="display" id="display" aria-live="polite">
+    <div class="reading"><span id="value">--</span><span id="unit">kg</span></div>
+    <div class="status">
+      <span><i class="dot" id="dot"></i><span id="conn">Menunggu koneksi</span></span>
+      <span id="time"></span>
+    </div>
+    <div id="raw"></div>
+  </section>
+  <div id="lastinfo" class="sub"></div>
+  <div id="simpan" class="sub" role="status"></div>
+
+  <section class="panel" aria-labelledby="h-stok">
+    <h2 id="h-stok">Isi daytank</h2>
+    <div id="stok-info"></div>
+    <details class="awal" id="awal-det">
+      <summary>Atur isi awal daytank</summary>
+      <div class="stokform">
+        <div class="sub">Isi tiap daytank pada awal hari produksi ini (pukul 07.00, sebelum Shift 1). Perhitungan isi daytank dimulai dari angka ini.</div>
+        <div id="awal-fields"></div>
+        <button type="button" class="save" id="awal-save">Simpan isi awal</button>
+        <div class="sub" id="awal-msg" role="status"></div>
+      </div>
+    </details>
+    <div id="pindah-form" class="stokform" hidden>
+      <h3>Catat pemindahan ke tangki penyimpanan</h3>
+      <div class="sub">Jumlah yang dipindah mengurangi isi daytank. Waktu pemindahan = saat dicatat.</div>
+      <div class="fld">
+        <label>Dari daytank<select id="pd-dari"></select></label>
+        <label>Ke tangki<select id="pd-ke"></select></label>
+        <label>Jumlah (<span id="pd-unit">kg</span>)<input id="pd-berat" type="text" inputmode="decimal" autocomplete="off"></label>
+      </div>
+      <button type="button" class="save" id="pd-save">Catat pemindahan</button>
+      <div class="sub" id="pd-msg" role="status"></div>
+    </div>
+  </section>
+
+  <section class="panel now" aria-labelledby="h-now">
+    <div class="eyebrow">Hari produksi berjalan</div>
+    <h2 id="h-now"></h2>
+    <div id="periode" class="sub"></div>
+    <div class="kpi">
+      <div><span>Jumlah catatan</span><strong id="k-count">0</strong></div>
+      <div><span>Total berat</span><strong id="k-total">0</strong></div>
+    </div>
+    <div class="kpi" id="k-tank"></div>
+
+    <h3>Total tiap shift dan pembagian ke daytank</h3>
+    <div class="sub">Isi jumlah untuk tiap daytank. Jumlah semuanya harus sama dengan total shift, lalu tekan Simpan.</div>
+    <div class="shifts" id="s-now"></div>
+    <div class="extra" id="d-now"></div>
+
+    <div class="links dl"><a class="btn" id="dl-now" href="/api/export.csv">Unduh CSV hari ini</a></div>
+    <div id="catmsg" class="sub" role="status"></div>
+    <div class="scroll"><table id="t-now"></table></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-prev">
+    <h2 id="h-prev">Hari produksi sebelumnya</h2>
+    <div id="prevnote" class="sub"></div>
+    <div id="prev"></div>
+    <div class="links">
+      <a class="btn" href="/api/export-harian.csv">Unduh rekap harian (CSV)</a>
+      <a class="btn" href="/api/export.csv">Unduh semua catatan (CSV)</a>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (v) => v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const plain = (v) => v.toLocaleString('id-ID', { useGrouping: false, minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const dt = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const dkey = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const tgl = (k, long) => dt(k).toLocaleDateString('id-ID', long ? { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' });
+const short = (k) => dt(k).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+const nextShort = (k) => { const d = dt(k); d.setDate(d.getDate() + 1); return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }); };
+const hms = (ts) => new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+// Jam saja. Jika tanggal aslinya berbeda dari tanggal judul (mis. dini hari yang masih masuk hari produksi kemarin), tanggalnya ditampilkan kecil.
+const jam = (ts, hari) => dkey(ts) === hari ? hms(ts) : `${hms(ts)} <span class="tg">${short(dkey(ts))}</span>`;
+
+// ---- angka langsung dari timbangan ----
+function renderLive(d) {
+  const bad = d.valid === false;
+  $('dot').className = 'dot' + (d.connected ? ' on' : '');
+  $('conn').textContent = d.connected ? 'Timbangan terhubung' : 'Timbangan terputus';
+  $('value').textContent = d.value === null ? '--' : fmt(d.value);
+  $('value').className = bad ? 'bad' : '';
+  $('display').className = 'display' + (bad ? ' invalid' : '');
+  $('unit').textContent = d.unit;
+  $('time').textContent = d.ts ? new Date(d.ts).toLocaleTimeString('id-ID') : '';
+  $('raw').textContent = d.raw ? 'Data mentah: ' + d.raw : '';
+  let info, warn = false;
+  if (bad) { info = `Berat ${fmt(d.value)} ${d.unit} tidak valid (di luar ${d.lo} sampai ${d.hi} ${d.unit}, biasanya karena berat timbangan di bawah 0). Tidak dicatat.`; warn = true; }
+  else if (d.armed === false) info = `Pemindahan sudah dicatat. Menunggu berat turun di bawah ${d.min} ${d.unit} untuk pencatatan berikutnya.`;
+  else if (d.cand != null) info = `Berat tertinggi saat ini: ${fmt(d.cand)} ${d.unit}. Langsung dicatat saat berat mulai turun.`;
+  else if (d.peak != null && d.peak < d.min) info = `Berat tertinggi sejak catatan terakhir baru ${fmt(d.peak)} ${d.unit}, belum mencapai ${d.min} ${d.unit}, jadi belum dicatat. (Batas ini diatur lewat MIN_RECORD_KG.)`;
+  else info = `Berat tertinggi (minimal ${d.min} ${d.unit}) dicatat otomatis begitu berat mulai turun.`;
+  $('lastinfo').textContent = info;
+  $('lastinfo').className = 'sub' + (warn ? ' warn' : '');
+}
+
+// ---- pembagian daytank per shift ----
+let TK = []; // daftar daytank dari server
+let ST = null, KAP = 0; // ringkasan isi daytank dan kapasitas dari server
+const isFull = (t) => !!(ST && ST.diatur && ST.tank.some((x) => x.nama === t && x.penuh));
+const draft = {}; // isian yang belum disimpan: "hari|shift" -> { daytank: teks }
+const keyOf = (hari, nama) => hari + '|' + nama;
+
+// Angka ketikan operator: koma = desimal. "1.234,5" dan "1234,5" sama-sama dibaca 1234,5. Kosong = 0.
+function parseNum(t) {
+  t = String(t).trim().replace(/\s/g, '');
+  if (t === '') return 0;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+
+function shiftBox(hari, s, u) {
+  const d = draft[keyOf(hari, s.nama)];
+  const head = `<div class="sh-head"><strong>${esc(s.nama)}</strong><span class="c">${s.mulai} sampai ${s.selesai}</span><span class="c">${s.count} catatan</span><span class="sh-total">${fmt(s.total)} ${esc(u)}</span></div>`;
+  const attr = `data-hari="${hari}" data-shift="${esc(s.nama)}" data-total="${s.total}" data-unit="${esc(u)}" data-status="${s.status}" data-dirty="${d ? 1 : ''}"`;
+  if (!s.count) return `<div class="shift" ${attr}>${head}<div class="sub">Belum ada catatan di shift ini.</div></div>`;
+  const fields = TK.map((t) => {
+    const val = d && d[t] !== undefined ? d[t] : (s.alok ? plain(s.alok.tank[t]) : '');
+    const full = isFull(t);
+    const mk = s.maks && s.maks[t] !== undefined ? s.maks[t] : '';
+    return `<div class="fld"><label><span>${esc(t)} (${esc(u)})${full ? ' <span class="tg pen">PENUH</span>' : ''}</span><input type="text" inputmode="decimal" autocomplete="off" data-tank="${esc(t)}" data-maks="${mk}" value="${esc(val)}"${full ? ' disabled title="Daytank penuh, tidak bisa diisi"' : ''}></label><button type="button" class="fill" data-tank="${esc(t)}" title="Isi dengan sisa yang belum terbagi"${full ? ' disabled' : ''}>Isi sisa</button></div>`;
+  }).join('');
+  return `<div class="shift" ${attr}>${head}${fields}<button type="button" class="save">Simpan pembagian</button><div class="sub sh-msg" role="status"></div></div>`;
+}
+
+const centsOf = (box) => [...box.querySelectorAll('input[data-tank]')].map((i) => parseNum(i.value));
+
+// Menghitung selisih antara total shift dan isian, lalu menampilkan pesan dan mengatur tombol Simpan.
+function updateShift(box) {
+  const total = Number(box.dataset.total);
+  const btn = box.querySelector('button.save');
+  if (!btn) return;
+  const msg = box.querySelector('.sh-msg'), u = box.dataset.unit;
+  const inputs = [...box.querySelectorAll('input[data-tank]')];
+  const vals = inputs.map((i) => parseNum(i.value));
+  const dirty = !!box.dataset.dirty;
+  let text, warn = false, ok = false;
+  const over = inputs.findIndex((i, n) => i.dataset.maks !== '' && vals[n] > Number(i.dataset.maks) + 0.005);
+  if (vals.some((v) => Number.isNaN(v))) { text = 'Ada angka yang tidak valid. Pakai koma untuk desimal.'; warn = true; }
+  else if (over >= 0) { text = `${inputs[over].dataset.tank} maksimal ${fmt(Number(inputs[over].dataset.maks))} ${u} untuk shift ini (kapasitas ${fmt(KAP)} ${u}).`; warn = true; }
+  else {
+    const diff = Math.round(total * 100) - vals.reduce((a, v) => a + Math.round(v * 100), 0);
+    const empty = inputs.every((i) => i.value.trim() === '');
+    if (diff === 0) { ok = true; text = !dirty && box.dataset.status === 'sesuai' ? 'Tersimpan. Jumlah daytank sama dengan total shift.' : 'Jumlah sama dengan total shift. Siap disimpan.'; }
+    else {
+      warn = true;
+      if (empty && !dirty) text = 'Belum dibagi ke daytank.';
+      else {
+        text = diff > 0 ? `Masih kurang ${fmt(diff / 100)} ${u} dari total shift.` : `Kelebihan ${fmt(-diff / 100)} ${u} dari total shift.`;
+        if (!dirty && box.dataset.status === 'selisih') text = 'Total shift berubah sejak disimpan. ' + text;
+      }
+    }
+  }
+  msg.textContent = text;
+  msg.classList.toggle('warn', warn);
+  btn.disabled = !ok;
+}
+
+function shiftsHtml(o, u) { return o.shifts.map((s) => shiftBox(o.hari, s, u)).join(''); }
+function refreshShifts() { document.querySelectorAll('.shift').forEach(updateShift); }
+
+function totalsHtml(o, u, cls) {
+  const t = o.tank.map((x) => `<div><span>${esc(x.nama)}</span><strong>${fmt(x.total)} ${esc(u)}</strong></div>`);
+  if (Math.abs(o.belum) >= 0.005) t.push(`<div class="warn"><span>Belum dibagi ke daytank</span><strong>${fmt(o.belum)} ${esc(u)}</strong></div>`);
+  return t.join('');
+}
+
+// ---- isi daytank dan pemindahan (per hari dan keseluruhan) ----
+function dayExtra(o, u) {
+  let h = '';
+  if (o.stok) {
+    h += `<h3>Isi daytank hari ini</h3><div class="scroll"><table><thead><tr><th>Daytank</th><th class="num">Isi awal</th><th class="num">Masuk (shift)</th><th class="num">Dipindah</th><th class="num">Isi akhir</th></tr></thead><tbody>`
+      + o.stok.map((t) => `<tr><td>${esc(t.nama)}${t.penuh ? ' <span class="tg pen">PENUH</span>' : ''}</td><td class="num">${fmt(t.awal)}</td><td class="num">${fmt(t.masuk)}</td><td class="num">${fmt(t.keluar)}</td><td class="num"><strong>${fmt(t.akhir)} ${esc(u)}</strong></td></tr>`).join('')
+      + '</tbody></table></div>';
+  }
+  if (o.pindah && o.pindah.length) {
+    const tot = o.pindah.reduce((a, p) => a + p.berat, 0);
+    h += `<h3>Pemindahan ke tangki penyimpanan (total ${fmt(tot)} ${esc(u)})</h3><div class="scroll"><table><thead><tr><th>Jam</th><th>Dari</th><th>Ke</th><th class="num">Jumlah</th><th></th></tr></thead><tbody>`
+      + o.pindah.map((p) => `<tr><td>${jam(p.ts, o.hari)}</td><td>${esc(p.dari)}</td><td>${esc(p.ke)}</td><td class="num"><strong>${fmt(p.berat)} ${esc(u)}</strong></td><td><button type="button" class="hapus" data-no="${p.no}" title="Batalkan pemindahan ini">Hapus</button></td></tr>`).join('')
+      + '</tbody></table></div>';
+  }
+  return h ? `<div class="extra">${h}</div>` : '';
+}
+
+let formsKey = '';
+function ensureForms(s) { // pilihan formulir dibuat sekali supaya isian tidak terhapus saat halaman diperbarui
+  const key = s.tanks.join('|') + '#' + s.storage.join('|');
+  if (key === formsKey) return;
+  formsKey = key;
+  $('awal-fields').innerHTML = s.tanks.map((t) => `<div class="fld"><label>${esc(t)} (${esc(s.unit)})<input type="text" inputmode="decimal" autocomplete="off" data-awal="${esc(t)}"></label></div>`).join('');
+  $('pd-dari').innerHTML = s.tanks.map((t) => `<option>${esc(t)}</option>`).join('');
+  $('pd-ke').innerHTML = s.storage.map((t) => `<option>${esc(t)}</option>`).join('');
+  $('pd-unit').textContent = s.unit;
+}
+
+function renderStok(s) {
+  const st = s.stok, u = s.unit;
+  if (!st.diatur) {
+    $('stok-info').innerHTML = '<div class="sub warn">Isi awal daytank belum diatur. Isi dulu di bawah supaya isi tiap daytank bisa dihitung dan dibatasi kapasitasnya.</div>';
+    $('awal-det').open = true;
+  } else {
+    $('stok-info').innerHTML = '<div class="tanks">' + st.tank.map((t) => {
+      const pct = Math.max(0, Math.min(100, t.isi / s.kap * 100));
+      return `<div class="tk${t.penuh ? ' full' : ''}"><div><strong>${esc(t.nama)}</strong>${t.penuh ? ' <span class="tg pen">PENUH</span>' : ''}</div><div class="tk-v">${fmt(t.isi)} <small>/ ${fmt(s.kap)} ${esc(u)}</small></div><div class="bar"><i style="width:${pct}%"></i></div><div class="sub">Sisa ruang ${fmt(Math.max(0, t.sisa))} ${esc(u)}${t.penuh ? '. Isian shift untuk daytank ini dikunci sampai ada pemindahan.' : ''}</div></div>`;
+    }).join('') + '</div>'
+      + st.masalah.map((m) => `<div class="sub warn">${esc(m)}</div>`).join('')
+      + `<div class="sub">Isi awal diatur untuk hari produksi ${tgl(st.hari)}.</div>`;
+  }
+  $('pindah-form').hidden = !st.diatur;
+}
+
+// ---- catatan per hari produksi: tanggal = judul, jam + shift + berat = rincian ----
+function recTable(list, unit, hari, empty) {
+  const head = '<thead><tr><th>Jam</th><th>Shift</th><th class="num">Berat tercatat</th></tr></thead>';
+  const rows = list.length
+    ? list.map((r) => `<tr><td>${jam(r.ts, hari)}</td><td>${esc(r.shift)}</td><td class="num"><strong>${fmt(r.berat)} ${esc(unit)}</strong></td></tr>`).join('')
+    : `<tr><td class="empty" colspan="3">${empty}</td></tr>`;
+  return head + '<tbody>' + rows + '</tbody>';
+}
+
+const pref = new Map(); // pilihan buka/tutup per hari dari pengguna; bawaan: 3 hari terakhir terbuka
+function renderLog(s) {
+  const n = s.hariIni, u = s.unit;
+  TK = s.tanks;
+  KAP = s.kap; ST = s.stok;
+  ensureForms(s);
+  renderStok(s);
+  if (s.simpan) {
+    const sp = s.simpan;
+    $('simpan').className = 'sub' + (sp.ok ? '' : ' warn');
+    $('simpan').textContent = sp.ok
+      ? `Penyimpanan: ${sp.total} catatan tersimpan di ${sp.file}${sp.at ? ' (terakhir disimpan ' + hms(sp.at) + ')' : ''}`
+      : `DATA GAGAL DISIMPAN (${sp.err}). Catatan masih ada di memori server dan akan dicoba disimpan lagi otomatis. Periksa folder dan izin tulis.`;
+  }
+
+  $('h-now').textContent = tgl(n.hari, true);
+  $('periode').textContent = `Periode: ${s.cutoff} ${short(n.hari)} sampai ${s.cutoff} ${nextShort(n.hari)}. ` + s.shiftList.map((x) => `${x.nama} ${x.mulai}-${x.selesai}`).join(', ') + '.';
+  $('dl-now').href = `/api/hari/${n.hari}.csv`;
+  $('k-count').textContent = n.count;
+  $('k-total').textContent = `${fmt(n.total)} ${u}`;
+  $('k-tank').innerHTML = totalsHtml(n, u);
+  $('s-now').innerHTML = shiftsHtml(n, u);
+  $('d-now').innerHTML = dayExtra(n, u);
+  $('t-now').innerHTML = recTable(n.records, u, n.hari, 'Belum ada catatan di hari produksi ini.');
+
+  $('prevnote').textContent = s.sebelumnya.length
+    ? `Tiap hari ditutup pukul ${s.cutoff}. Pembagian daytank tiap shift masih bisa dikoreksi di sini. File CSV tiap hari juga tersimpan otomatis di folder laporan.`
+    : 'Belum ada hari produksi sebelumnya.';
+  $('prev').innerHTML = s.sebelumnya.map((o, i) =>
+    `<details data-hari="${o.hari}"${(pref.has(o.hari) ? pref.get(o.hari) : i < 3) ? ' open' : ''}><summary><span class="d">${tgl(o.hari, true)}</span><span class="c">${o.count} catatan</span><span>Total berat <strong>${fmt(o.total)} ${esc(u)}</strong></span></summary><div class="pertank">${o.tank.map((t) => `<span>${esc(t.nama)}: <strong>${fmt(t.total)} ${esc(u)}</strong></span>`).join('')}${Math.abs(o.belum) >= 0.005 ? `<span class="sub warn">Belum dibagi: ${fmt(o.belum)} ${esc(u)}</span>` : ''}</div><div class="shifts">${shiftsHtml(o, u)}</div>${dayExtra(o, u)}<div class="links dl"><a class="btn" href="/api/hari/${o.hari}.csv">Unduh CSV hari ini</a></div><div class="scroll"><table>${recTable(o.records, u, o.hari, 'Tidak ada catatan.')}</table></div></details>`
+  ).join('');
+  refreshShifts();
+}
+
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (d.tagName === 'DETAILS' && d.dataset.hari) pref.set(d.dataset.hari, d.open);
+}, true);
+
+// Mengirim perubahan ke server. Bila server meminta PIN, PIN ditanyakan sekali lalu diingat selama tab terbuka.
+const PINKEY = 'timbangan-pin';
+async function api(url, body, retry) {
+  let pin = '';
+  try { pin = sessionStorage.getItem(PINKEY) || ''; } catch (e) {}
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-PIN': encodeURIComponent(pin) }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (r.status === 403) {
+    try { sessionStorage.removeItem(PINKEY); } catch (e) {}
+    if (retry) throw new Error(j.error || 'PIN salah');
+    const p = prompt(pin ? 'PIN salah. Masukkan PIN lagi:' : 'Masukkan PIN:');
+    if (p === null) throw new Error('Dibatalkan');
+    try { sessionStorage.setItem(PINKEY, p); } catch (e) {}
+    return api(url, body, true);
+  }
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+
+// Menyimpan ketikan sementara agar tidak hilang bila halaman diperbarui oleh catatan baru.
+function keepDraft(box) {
+  const k = keyOf(box.dataset.hari, box.dataset.shift);
+  const dr = {};
+  box.querySelectorAll('input[data-tank]').forEach((i) => { dr[i.dataset.tank] = i.value; });
+  draft[k] = dr;
+  box.dataset.dirty = '1';
+  updateShift(box);
+}
+
+document.addEventListener('input', (e) => {
+  const i = e.target.closest && e.target.closest('.shift input[data-tank]');
+  if (i) keepDraft(i.closest('.shift'));
+});
+
+document.addEventListener('click', async (e) => {
+  const fill = e.target.closest && e.target.closest('.shift button.fill');
+  if (fill) {
+    const box = fill.closest('.shift');
+    const inputs = [...box.querySelectorAll('input[data-tank]')];
+    const target = inputs.find((i) => i.dataset.tank === fill.dataset.tank);
+    const others = inputs.filter((i) => i !== target).reduce((a, i) => { const v = parseNum(i.value); return a + (Number.isNaN(v) ? 0 : Math.round(v * 100)); }, 0);
+    target.value = plain(Math.max(0, Math.round(Number(box.dataset.total) * 100) - others) / 100);
+    keepDraft(box);
+    return;
+  }
+  const sv = e.target.closest && e.target.closest('.shift button.save');
+  if (!sv) return;
+  const box = sv.closest('.shift'), msg = box.querySelector('.sh-msg');
+  const tank = {};
+  box.querySelectorAll('input[data-tank]').forEach((i) => { tank[i.dataset.tank] = parseNum(i.value); });
+  sv.disabled = true;
+  try {
+    await api('/api/alokasi', { hari: box.dataset.hari, shift: box.dataset.shift, tank });
+    delete draft[keyOf(box.dataset.hari, box.dataset.shift)];
+    box.dataset.dirty = '';
+    if (typing()) document.activeElement.blur(); // lepas fokus supaya halaman boleh diperbarui dari server
+    flushPending();
+  } catch (err) {
+    msg.textContent = 'Gagal menyimpan: ' + err.message;
+    msg.classList.add('warn');
+    sv.disabled = false;
+  }
+});
+
+// Isi awal daytank
+$('awal-save').addEventListener('click', async () => {
+  const msg = $('awal-msg'), tank = {};
+  let bad = false;
+  document.querySelectorAll('#awal-fields input[data-awal]').forEach((i) => { const v = parseNum(i.value); if (Number.isNaN(v)) bad = true; tank[i.dataset.awal] = v; });
+  if (bad) { msg.textContent = 'Ada angka yang tidak valid. Pakai koma untuk desimal.'; msg.className = 'sub warn'; return; }
+  if (ST && ST.diatur && !confirm('Isi awal sudah pernah diatur. Mengganti akan menghitung ulang isi daytank mulai hari produksi ini. Lanjutkan?')) return;
+  try {
+    await api('/api/awal', { tank });
+    msg.textContent = 'Isi awal tersimpan.'; msg.className = 'sub';
+    document.querySelectorAll('#awal-fields input').forEach((i) => { i.value = ''; });
+    $('awal-det').open = false;
+    if (typing()) document.activeElement.blur();
+    flushPending();
+  } catch (err) { msg.textContent = 'Gagal menyimpan: ' + err.message; msg.className = 'sub warn'; }
+});
+
+// Pemindahan dari daytank ke tangki penyimpanan
+$('pd-save').addEventListener('click', async () => {
+  const msg = $('pd-msg'), v = parseNum($('pd-berat').value);
+  if (!(v > 0)) { msg.textContent = 'Isi jumlah yang dipindah (lebih dari 0).'; msg.className = 'sub warn'; return; }
+  const dari = $('pd-dari').value, ke = $('pd-ke').value, u = $('pd-unit').textContent;
+  if (!confirm(`Catat pemindahan ${fmt(v)} ${u} dari ${dari} ke ${ke}?`)) return;
+  try {
+    const j = await api('/api/pindah', { dari, ke, berat: v });
+    $('pd-berat').value = '';
+    msg.textContent = 'Pemindahan tercatat.' + (j.peringatan ? ' ' + j.peringatan : '');
+    msg.className = 'sub' + (j.peringatan ? ' warn' : '');
+    if (typing()) document.activeElement.blur();
+    flushPending();
+  } catch (err) { msg.textContent = 'Gagal mencatat: ' + err.message; msg.className = 'sub warn'; }
+});
+
+document.addEventListener('click', async (e) => {
+  const h = e.target.closest && e.target.closest('button.hapus');
+  if (!h) return;
+  if (!confirm('Batalkan pemindahan ini? Isi daytank dihitung ulang tanpa pemindahan ini.')) return;
+  try { await api('/api/pindah-hapus', { no: Number(h.dataset.no) }); } catch (err) { alert('Gagal membatalkan: ' + err.message); }
+});
+
+// Saat operator sedang mengetik di kotak shift, pembaruan halaman ditahan supaya isian tidak hilang.
+let pending = null;
+const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('.shift, .stokform')); };
+function flushPending() { if (pending && !typing()) { const s = pending; pending = null; renderLog(s); } }
+document.addEventListener('focusout', () => setTimeout(flushPending, 0));
+
+const es = new EventSource('/events');
+es.onmessage = (e) => renderLive(JSON.parse(e.data));
+es.addEventListener('log', (e) => {
+  try {
+    const s = JSON.parse(e.data);
+    if (typing()) { pending = s; return; }
+    pending = null;
+    renderLog(s);
+  } catch (err) { $('catmsg').textContent = 'Gagal menampilkan catatan: ' + err.message + '. Pastikan server-modbus.js dan index.html adalah versi terbaru.'; }
+});
+es.onerror = () => { $('conn').textContent = 'Server web terputus'; $('dot').className = 'dot'; };
+</script>
+</body>
+</html>

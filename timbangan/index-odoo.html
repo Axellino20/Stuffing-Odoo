@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timbangan Minyak</title>
+<style>
+  :root {
+    --bg: #f3efe6; --panel: #fffdf8; --ink: #1f2a1c; --muted: #6b7360;
+    --line: #d9d2c0; --ok: #2f7d32; --warn: #b7791f; --bad: #b3261e; --oil: #c28a00;
+    --font: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14170f; --panel: #1d2117; --ink: #ecebdc; --muted: #9aa08a; --line: #323824; --oil: #e3b341; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 14px; }
+  .display { background: var(--panel); border: 2px solid var(--oil); border-radius: 6px; padding: 22px 20px; }
+  .reading { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  #value { font-size: clamp(3.5rem, 16vw, 7rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  #unit { font-size: 1.8rem; color: var(--muted); }
+  .status { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: .95rem; color: var(--muted); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); margin-right: 6px; }
+  .dot.on { background: var(--ok); }
+  #raw { font-family: Consolas, monospace; margin-top: 10px; font-size: .85rem; color: var(--muted); word-break: break-all; }
+  .actions { display: flex; gap: 10px; margin: 16px 0; flex-wrap: wrap; }
+  button { font: inherit; padding: 12px 18px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--oil); border-color: var(--oil); color: #1b1500; font-weight: 600; }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { font-weight: 600; color: var(--muted); font-size: .85rem; }
+  td.num { text-align: right; }
+  .total { margin: 10px 0; font-weight: 600; }
+  .empty { color: var(--muted); padding: 16px 12px; }
+  .odoo { margin-top: 14px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .odoo label { font-weight: 600; }
+  .odoo select { font: inherit; padding: 10px; min-width: 220px; flex: 1; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+  #odoomsg { flex-basis: 100%; font-size: .95rem; color: var(--muted); }
+  #odoomsg.err { color: var(--bad); }
+  #odoomsg.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Timbangan minyak hasil produksi</h1>
+
+  <section class="display" aria-live="polite">
+    <div class="reading"><span id="value">--</span><span id="unit">kg</span></div>
+    <div class="status">
+      <span><i class="dot" id="dot"></i><span id="conn">Menunggu koneksi</span></span>
+      <span id="stable"></span>
+      <span id="time"></span>
+    </div>
+    <div id="raw"></div>
+  </section>
+
+  <section class="odoo" aria-label="Kirim ke Odoo">
+    <label for="mo">Manufacturing Order</label>
+    <select id="mo"></select>
+    <button id="reload">Muat ulang</button>
+    <button class="primary" id="send" disabled>Kirim ke Odoo</button>
+    <div id="odoomsg" role="status"></div>
+  </section>
+
+  <div class="actions">
+    <button class="primary" id="save" disabled>Catat berat ini</button>
+    <button id="csv">Unduh CSV</button>
+    <button id="clear">Hapus catatan</button>
+  </div>
+
+  <div class="total" id="total"></div>
+  <table>
+    <thead><tr><th>Waktu</th><th class="num">Berat</th><th>Satuan</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+
+<script>
+let cur = null;
+let log = [];
+try { log = JSON.parse(localStorage.getItem('timbangan-log') || '[]'); } catch (e) {}
+
+const $ = (id) => document.getElementById(id);
+const fmt = (v) => v.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+
+function renderLive(d) {
+  cur = d;
+  $('dot').className = 'dot' + (d.connected ? ' on' : '');
+  $('conn').textContent = d.connected ? 'Timbangan terhubung' : 'Timbangan terputus';
+  $('value').textContent = d.value === null ? '--' : fmt(d.value);
+  $('unit').textContent = d.unit;
+  $('stable').textContent = d.stable === null ? '' : d.stable ? 'Angka stabil' : 'Angka bergerak';
+  $('time').textContent = d.ts ? new Date(d.ts).toLocaleTimeString('id-ID') : '';
+  $('raw').textContent = d.raw ? 'Data mentah: ' + d.raw : '';
+  $('save').disabled = !(d.connected && d.value !== null);
+}
+
+function renderLog() {
+  const body = $('rows');
+  if (!log.length) {
+    body.innerHTML = '<tr><td class="empty" colspan="3">Belum ada catatan. Tekan "Catat berat ini" saat angka stabil.</td></tr>';
+    $('total').textContent = '';
+    return;
+  }
+  body.innerHTML = log.slice().reverse().map(r =>
+    `<tr><td>${new Date(r.ts).toLocaleString('id-ID')}</td><td class="num">${fmt(r.value)}</td><td>${r.unit}</td></tr>`
+  ).join('');
+  const sum = log.reduce((a, r) => a + r.value, 0);
+  $('total').textContent = `${log.length} catatan, total ${fmt(sum)} ${log[log.length - 1].unit}`;
+}
+
+function persist() { try { localStorage.setItem('timbangan-log', JSON.stringify(log)); } catch (e) {} }
+
+$('save').onclick = () => {
+  if (!cur || cur.value === null) return;
+  log.push({ ts: Date.now(), value: cur.value, unit: cur.unit });
+  persist(); renderLog();
+};
+$('clear').onclick = () => {
+  if (log.length && confirm('Hapus semua catatan?')) { log = []; persist(); renderLog(); }
+};
+$('csv').onclick = () => {
+  const csv = 'waktu,berat,satuan\n' + log.map(r => `${new Date(r.ts).toISOString()},${r.value},${r.unit}`).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'timbangan-' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+};
+
+const es = new EventSource('/events');
+es.onmessage = (e) => renderLive(JSON.parse(e.data));
+es.onerror = () => { $('conn').textContent = 'Server web terputus'; $('dot').className = 'dot'; $('save').disabled = true; };
+const msg = (t, c) => { $('odoomsg').textContent = t; $('odoomsg').className = c || ''; };
+function updateSend() { $('send').disabled = !(cur && cur.connected && cur.value !== null && $('mo').value); }
+const _renderLive = renderLive;
+renderLive = function (d) { _renderLive(d); updateSend(); };
+
+async function loadMO() {
+  try {
+    const r = await fetch('/api/mo'); const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    const sel = $('mo'); sel.innerHTML = '';
+    if (!j.length) { const o = document.createElement('option'); o.value = ''; o.textContent = 'Tidak ada MO yang aktif'; sel.appendChild(o); }
+    j.forEach((m) => {
+      const o = document.createElement('option');
+      o.value = m.id; o.textContent = `${m.name} - ${m.product_id ? m.product_id[1] : ''} (rencana ${m.product_qty})`;
+      sel.appendChild(o);
+    });
+    msg('');
+  } catch (e) { msg('Gagal memuat MO: ' + e.message, 'err'); }
+  updateSend();
+}
+
+$('reload').onclick = loadMO;
+$('mo').onchange = updateSend;
+$('send').onclick = async () => {
+  const label = $('mo').selectedOptions[0].textContent;
+  if (!confirm(`Kirim ${$('value').textContent} ${$('unit').textContent} ke ${label}?\nNilai Quantity Producing lama akan diganti.`)) return;
+  $('send').disabled = true;
+  try {
+    const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: $('mo').value }) });
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    msg(`Terkirim: ${j.qty} ke ${j.name}. Muat ulang MO di Odoo untuk melihatnya.`, 'ok');
+  } catch (e) { msg('Gagal mengirim: ' + e.message, 'err'); }
+  updateSend();
+};
+loadMO();
+renderLog();
+</script>
+</body>
+</html>
